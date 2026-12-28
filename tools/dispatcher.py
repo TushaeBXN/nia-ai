@@ -71,6 +71,23 @@ CFPB_KEYWORDS = {
     "report a company", "collector calling", "harassment",
 }
 
+FACT_CHECK_KEYWORDS = {
+    "fact check", "fact-check", "is it true", "is this true", "rumor",
+    "disinformation", "misinformation", "hoax", "scam", "verify this",
+    "did they really", "share before they delete", "fake news",
+}
+
+BLACK_MEDIA_KEYWORDS = {
+    "black news", "black media", "capital b", "the root", "blavity",
+    "atlanta voice", "washington informer", "word in black", "thegrio",
+    "black enterprise", "afrotech", "amsterdam news", "what's in the news",
+}
+
+DAILY_BRIEFING_KEYWORDS = {
+    "daily briefing", "today in black history", "black history fact",
+    "my streak", "daily check-in", "daily checkin", "morning briefing",
+}
+
 
 def _match(text: str, keywords: set) -> bool:
     text_lower = text.lower()
@@ -222,6 +239,34 @@ def _run_savings_calc(situation) -> str | None:
         return None
 
 
+def _run_fact_check(situation) -> str | None:
+    try:
+        from tools.fact_checker import verify_claim
+        res = verify_claim(situation.raw_input or situation.summary)
+        return res["formatted"]
+    except Exception as e:
+        return f"[fact_checker error: {e}]"
+
+
+def _run_black_media(situation) -> str | None:
+    try:
+        from tools.black_media import search_vetted_media, format_media_results
+        query = situation.summary or situation.raw_input
+        results = search_vetted_media(query, max_results=4)
+        return format_media_results(results, query)
+    except Exception as e:
+        return f"[black_media error: {e}]"
+
+
+def _run_daily_briefing(situation) -> str | None:
+    try:
+        from tools.daily_briefing import get_daily_briefing, format_daily_briefing
+        briefing = get_daily_briefing(checkin=False, offline=True)
+        return format_daily_briefing(briefing)
+    except Exception as e:
+        return f"[daily_briefing error: {e}]"
+
+
 # ── Main dispatcher ───────────────────────────────────────────────────────────
 
 def dispatch(situation) -> dict:
@@ -296,6 +341,24 @@ def dispatch(situation) -> dict:
         if result:
             findings["cfpb"] = result
 
+    # Disinformation / fact-checking
+    if _match(text, FACT_CHECK_KEYWORDS):
+        result = _run_fact_check(situation)
+        if result:
+            findings["fact_check"] = result
+
+    # Vetted independent Black media
+    if _match(text, BLACK_MEDIA_KEYWORDS):
+        result = _run_black_media(situation)
+        if result:
+            findings["black_media"] = result
+
+    # Daily briefing / Black history fact / streak
+    if _match(text, DAILY_BRIEFING_KEYWORDS):
+        result = _run_daily_briefing(situation)
+        if result:
+            findings["daily_briefing"] = result
+
     return findings
 
 
@@ -313,6 +376,9 @@ def format_findings(findings: dict) -> str:
         "debt_calc": "DEBT PAYOFF CALCULATION",
         "savings": "SAVINGS CALCULATION",
         "cfpb": "CFPB COMPLAINT SEARCH",
+        "fact_check": "FACT CHECK & RECEIPTS",
+        "black_media": "VETTED BLACK MEDIA",
+        "daily_briefing": "DAILY BRIEFING & HISTORY",
     }
     for key, content in findings.items():
         label = labels.get(key, key.upper())

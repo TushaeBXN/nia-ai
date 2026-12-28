@@ -250,6 +250,66 @@ async def knowledge():
     return JSONResponse({"sources": rows})
 
 
+class RhythmUpdate(BaseModel):
+    mode: str | None = None
+    focus_areas: list[str] | None = None
+
+
+class FactCheckRequest(BaseModel):
+    claim: str
+    offline: bool = False
+
+
+@app.get("/daily")
+async def daily_briefing_endpoint(checkin: bool = False, category: str | None = None):
+    from tools.daily_briefing import get_daily_briefing
+    loop = asyncio.get_event_loop()
+    data = await loop.run_in_executor(
+        _executor, lambda: get_daily_briefing(category=category, checkin=checkin)
+    )
+    return JSONResponse(data)
+
+
+@app.get("/rhythm")
+async def get_rhythm():
+    from tools.rhythm_profile import load_profile, ENERGY_MODES, FOCUS_AREAS
+    return JSONResponse({
+        "profile": load_profile(),
+        "available_modes": {k: {"label": v["label"], "summary": v["summary"]} for k, v in ENERGY_MODES.items()},
+        "available_focus_areas": FOCUS_AREAS,
+    })
+
+
+@app.post("/rhythm")
+async def update_rhythm(req: RhythmUpdate):
+    from tools.rhythm_profile import save_profile
+    try:
+        prof = save_profile(mode=req.mode, focus_areas=req.focus_areas)
+        return JSONResponse({"profile": prof})
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.post("/fact-check")
+async def fact_check_endpoint(req: FactCheckRequest):
+    from tools.fact_checker import verify_claim
+    loop = asyncio.get_event_loop()
+    res = await loop.run_in_executor(
+        _executor, lambda: verify_claim(req.claim, offline=req.offline)
+    )
+    return JSONResponse(res)
+
+
+@app.get("/media/search")
+async def media_search_endpoint(q: str, category: str | None = None):
+    from tools.black_media import search_vetted_media
+    loop = asyncio.get_event_loop()
+    results = await loop.run_in_executor(
+        _executor, lambda: search_vetted_media(q, max_results=5, category=category)
+    )
+    return JSONResponse({"query": q, "results": results})
+
+
 # ── UI HTML ───────────────────────────────────────────────────────────────────
 _UI_HTML = """<!DOCTYPE html>
 <html lang="en">
