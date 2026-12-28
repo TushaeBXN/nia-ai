@@ -250,6 +250,56 @@ async def knowledge():
     return JSONResponse({"sources": rows})
 
 
+class TaskCreate(BaseModel):
+    title: str
+    priority: str = "normal"
+    notes: str = ""
+
+
+class AgentMessage(BaseModel):
+    to_agent: str
+    message: str
+
+
+@app.get("/tasks")
+async def list_tasks_endpoint(status: str = "pending"):
+    from tools.amy_companion_tools import task_list
+    return JSONResponse({"tasks": task_list(status=status)})
+
+
+@app.post("/tasks")
+async def create_task_endpoint(req: TaskCreate):
+    from tools.amy_companion_tools import task_push
+    return JSONResponse({"task": task_push(req.title, priority=req.priority, notes=req.notes)})
+
+
+@app.post("/tasks/{identifier}/complete")
+async def complete_task_endpoint(identifier: str):
+    from tools.amy_companion_tools import task_complete
+    done = task_complete(identifier)
+    if not done:
+        return JSONResponse({"error": "No matching pending task found"}, status_code=404)
+    return JSONResponse({"task": done})
+
+
+@app.get("/system/status")
+async def system_status_endpoint():
+    from tools.amy_companion_tools import system_status
+    return JSONResponse(system_status())
+
+
+@app.get("/agents/inbox")
+async def agent_inbox_endpoint(agent: str = "nia", mark_read: bool = False):
+    from tools.amy_companion_tools import agent_check_inbox
+    return JSONResponse({"messages": agent_check_inbox(agent=agent, mark_read=mark_read)})
+
+
+@app.post("/agents/message")
+async def agent_message_endpoint(req: AgentMessage):
+    from tools.amy_companion_tools import agent_send_message
+    return JSONResponse({"message": agent_send_message(req.to_agent, req.message)})
+
+
 # ── UI HTML ───────────────────────────────────────────────────────────────────
 _UI_HTML = """<!DOCTYPE html>
 <html lang="en">

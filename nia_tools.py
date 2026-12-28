@@ -1,6 +1,7 @@
 """Tool definitions + dispatcher for Nia."""
 import web
 import journal as _journal
+from tools.amy_companion_tools import AMY_COMPANION_TOOLS, dispatch_amy_tool
 
 TOOLS = [
     {
@@ -82,7 +83,7 @@ TOOLS = [
             },
         },
     },
-]
+] + AMY_COMPANION_TOOLS
 
 
 def dispatch(name, args, memory=None):
@@ -143,6 +144,11 @@ def dispatch(name, args, memory=None):
         result = _journal.save_entry(text, prompt=prompt)
         print(f"  [journal] {result}")
         return result
+
+    amy_result = dispatch_amy_tool(name, args)
+    if amy_result is not None:
+        print(f"  [amy_tools] {name}")
+        return amy_result
 
     print(f"  [tools] unknown tool: {name}")
     return None
