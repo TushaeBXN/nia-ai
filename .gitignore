@@ -40,3 +40,5 @@ runs/
 # Runtime state — never commit session/memory data
 nia_state.json
 nia_memory.db
+nia_streak.json
+nia_rhythm.json

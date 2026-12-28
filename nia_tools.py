@@ -82,6 +82,67 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_black_media",
+            "description": "Search vetted independent Black newsrooms (Capital B News, The Atlanta Voice, The Washington Informer, The Root, Blavity, Word In Black, Black Enterprise, AfroTech) for culturally grounded reporting.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Topic or news query"},
+                    "category": {"type": "string", "description": "Optional category: policy, health, business, money, culture, career, tech"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fact_check_claim",
+            "description": "Fact-check a viral claim, rumor, or policy statement against Nia's local knowledge base, vetted independent Black media, and official .gov sources. Flags disinformation and scam patterns.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "claim": {"type": "string", "description": "The claim or statement to verify"},
+                },
+                "required": ["claim"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "daily_briefing",
+            "description": "Get today's original Black history fact, local check-in streak, and vetted Black media digest.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "checkin": {"type": "boolean", "description": "Whether to record today's check-in toward the streak"},
+                    "category": {"type": "string", "description": "Optional news category filter"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_rhythm",
+            "description": "Update the user's adaptive rhythm profile — energy mode (hustler, balancer, navigator, verdicts) and focus areas (career, money_moves, business, mindfulness, parenting, culture, rights_advocacy, health).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mode": {"type": "string", "description": "Energy/tone mode: hustler, balancer, navigator, or verdicts"},
+                    "focus_areas": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List of focus areas",
+                    },
+                },
+            },
+        },
+    },
 ]
 
 
@@ -143,6 +204,51 @@ def dispatch(name, args, memory=None):
         result = _journal.save_entry(text, prompt=prompt)
         print(f"  [journal] {result}")
         return result
+
+    if name == "search_black_media":
+        query = args.get("query", "").strip()
+        category = args.get("category")
+        if not query:
+            return "no query given"
+        print(f"  [black_media] searching: {query}")
+        try:
+            from tools.black_media import search_vetted_media, format_media_results
+            results = search_vetted_media(query, max_results=4, category=category)
+            return format_media_results(results, query)
+        except Exception as e:
+            return f"vetted media search failed: {e}"
+
+    if name == "fact_check_claim":
+        claim = args.get("claim", "").strip()
+        if not claim:
+            return "no claim given"
+        print(f"  [fact_check] verifying: {claim}")
+        try:
+            from tools.fact_checker import verify_claim
+            return verify_claim(claim)["formatted"]
+        except Exception as e:
+            return f"fact check failed: {e}"
+
+    if name == "daily_briefing":
+        checkin = bool(args.get("checkin", False))
+        category = args.get("category")
+        print(f"  [daily] building briefing (checkin={checkin})")
+        try:
+            from tools.daily_briefing import get_daily_briefing, format_daily_briefing
+            return format_daily_briefing(get_daily_briefing(category=category, checkin=checkin))
+        except Exception as e:
+            return f"daily briefing failed: {e}"
+
+    if name == "set_rhythm":
+        mode = args.get("mode")
+        focus_areas = args.get("focus_areas")
+        print(f"  [rhythm] updating profile: mode={mode}, focus={focus_areas}")
+        try:
+            from tools.rhythm_profile import save_profile, build_rhythm_prompt
+            prof = save_profile(mode=mode, focus_areas=focus_areas)
+            return f"Rhythm updated.\n{build_rhythm_prompt(prof)}"
+        except Exception as e:
+            return f"rhythm update failed: {e}"
 
     print(f"  [tools] unknown tool: {name}")
     return None

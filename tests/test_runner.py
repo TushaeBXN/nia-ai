@@ -118,6 +118,46 @@ def test_documenter():
     check("documenter picked up state=GA", situation.state == "GA")
 
 
+def test_aisha_parity_tools():
+    print("\n── Vetted media, fact-checker, daily briefing, rhythm ──")
+    import datetime
+    import tempfile
+    from tools.black_media import get_outlets, get_daily_news_digest
+    from tools.fact_checker import detect_red_flags, verify_claim
+    from tools.daily_briefing import get_daily_fact, record_checkin, get_daily_briefing
+    from tools.rhythm_profile import save_profile, load_profile, build_rhythm_prompt
+
+    outlets = get_outlets()
+    check(f"vetted Black media has 8+ outlets (found {len(outlets)})", len(outlets) >= 8)
+    digest = get_daily_news_digest(offline=True)
+    check("offline daily news digest returns curated outlets", len(digest["outlets"]) >= 4)
+
+    flags = detect_red_flags("SHARE BEFORE THEY DELETE THIS! 100% guaranteed secret grant!")
+    check("fact_checker flags disinformation patterns", len(flags) >= 2)
+    fc = verify_claim("Fair Housing Act prohibits discrimination in housing", offline=True)
+    check("fact_checker finds local knowledge receipts", len(fc["local_receipts"]) >= 1)
+
+    fact = get_daily_fact(datetime.date(2026, 2, 1))
+    check("daily_briefing returns Black history fact", bool(fact.get("title") and fact.get("fact")))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        streak_file = Path(tmp) / "streak.json"
+        s1 = record_checkin(datetime.date(2026, 2, 1), path=streak_file)
+        s2 = record_checkin(datetime.date(2026, 2, 2), path=streak_file)
+        check("streak tracker increments consecutive days", s1["current_streak"] == 1 and s2["current_streak"] == 2)
+        briefing = get_daily_briefing(offline=True, streak_path=streak_file)
+        check("daily briefing payload has history_fact, streak, news",
+              all(k in briefing for k in ("history_fact", "streak", "news")))
+
+        prof_file = Path(tmp) / "rhythm.json"
+        save_profile(mode="hustler", focus_areas=["career", "money_moves"], path=prof_file)
+        loaded = load_profile(path=prof_file)
+        check("rhythm profile persists mode and focus_areas",
+              loaded["mode"] == "hustler" and loaded["focus_areas"] == ["career", "money_moves"])
+        prompt = build_rhythm_prompt(loaded)
+        check("rhythm prompt includes mode label", "Hustler" in prompt)
+
+
 def main():
     scenarios = load_scenarios()
     print(f"Nia offline test suite — {len(scenarios)} scenarios")
@@ -125,6 +165,7 @@ def main():
     test_pipeline_and_privacy(scenarios)
     test_resources()
     test_documenter()
+    test_aisha_parity_tools()
 
     print("\n" + "=" * 50)
     if failures:
