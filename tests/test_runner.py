@@ -118,6 +118,48 @@ def test_documenter():
     check("documenter picked up state=GA", situation.state == "GA")
 
 
+def test_amy_companion_tools():
+    print("\n── Amy Companion tool pack ──")
+    import tempfile
+    from tools.amy_companion_tools import (
+        AMY_COMPANION_TOOLS,
+        check_syntax,
+        list_files,
+        read_file,
+        system_status,
+        task_push,
+        task_list,
+        task_complete,
+        agent_send_message,
+        agent_check_inbox,
+        self_metrics,
+    )
+
+    check(f"Amy tool pack exposes 20 tools (found {len(AMY_COMPANION_TOOLS)})", len(AMY_COMPANION_TOOLS) == 20)
+    check("list_files lists repo root", "README.md" in list_files("."))
+    check("read_file reads README.md", "NIA AI" in read_file("README.md", max_chars=200))
+    check("check_syntax validates tools/amy_companion_tools.py",
+          check_syntax("tools/amy_companion_tools.py").startswith("OK:"))
+    st = system_status()
+    check("system_status returns os and python", bool(st.get("os") and st.get("python")))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tq = Path(tmp) / "tasks.json"
+        t = task_push("Review PR", priority="high", path=tq)
+        check("task_push creates pending task", t["status"] == "pending" and len(task_list("pending", path=tq)) == 1)
+        done = task_complete("Review", path=tq)
+        check("task_complete marks task done", bool(done and done["status"] == "done"))
+
+        inbox = Path(tmp) / "inbox.json"
+        agent_send_message("amy", "Syncing tools", from_agent="nia", path=inbox)
+        msgs = agent_check_inbox("amy", mark_read=True, path=inbox)
+        check("agent comms delivers and marks read", len(msgs) == 1 and len(agent_check_inbox("amy", path=inbox)) == 0)
+
+        mf = Path(tmp) / "metrics.json"
+        m = self_metrics(event="tool_call", path=mf)
+        check("self_metrics tracks events", m["events"]["tool_call"] == 1)
+
+
 def main():
     scenarios = load_scenarios()
     print(f"Nia offline test suite — {len(scenarios)} scenarios")
@@ -125,6 +167,7 @@ def main():
     test_pipeline_and_privacy(scenarios)
     test_resources()
     test_documenter()
+    test_amy_companion_tools()
 
     print("\n" + "=" * 50)
     if failures:
